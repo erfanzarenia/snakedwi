@@ -1,3 +1,8 @@
+def get_native_dwi_desc():
+    # desc of the native DWI that resample_dwi_to_t1w pulls into T1w space.
+    return "biascorr" if config.get("dwi_biascorrect", True) else "eddy"
+
+
 rule reg_dwi_to_t1:
     input:
         t1wsynth=bids(
@@ -350,6 +355,74 @@ rule create_cropped_ref_custom_resolution:
         "c3d {input} -resample-mm {params.resolution} {output}"
 
 
+rule dwibiascorrect_native:
+    # N4 bias correction in native space, before the DWI->T1w resample; bvec/bval
+    # pass through unchanged. NOTE: desc-biascorr is NOT gradcorrected -- the
+    # gradcorrect warp is only applied in resample_dwi_to_t1w (space-T1w output).
+    input:
+        dwi=bids(
+            root=root, suffix="dwi.nii.gz", desc="eddy",
+            datatype="dwi", **subj_wildcards
+        ),
+        bvec=bids(
+            root=root, suffix="dwi.bvec", desc="eddy",
+            datatype="dwi", **subj_wildcards
+        ),
+        bval=bids(
+            root=root, suffix="dwi.bval", desc="eddy",
+            datatype="dwi", **subj_wildcards
+        ),
+        mask=get_b0_mask(),
+    output:
+        dwi=bids(
+            root=root, suffix="dwi.nii.gz", desc="biascorr",
+            datatype="dwi", **subj_wildcards
+        ),
+        bvec=bids(
+            root=root, suffix="dwi.bvec", desc="biascorr",
+            datatype="dwi", **subj_wildcards
+        ),
+        bval=bids(
+            root=root, suffix="dwi.bval", desc="biascorr",
+            datatype="dwi", **subj_wildcards
+        ),
+    log:
+        bids(
+            root="logs",
+            suffix="dwibiascorrect_native.log",
+            datatype="dwi",
+            **subj_wildcards,
+        ),
+    threads: 4
+    resources:
+        mem_mb=8000,
+        runtime=30,
+    group:
+        "subj"
+    container:
+        config["singularity"]["mrtrix"]
+    shell:
+        r"""
+        set -euo pipefail
+        mkdir -p "$(dirname "{output.dwi}")"
+        mkdir -p "$(dirname "{log}")"
+
+        scratch="$(mktemp -d)"
+        trap 'rm -rf "$scratch"' EXIT
+
+        dwibiascorrect ants "{input.dwi}" "{output.dwi}" \
+          -fslgrad "{input.bvec}" "{input.bval}" \
+          -mask "{input.mask}" \
+          -nthreads {threads} \
+          -scratch "$scratch" \
+          -force \
+          &> "{log}"
+
+        cp "{input.bvec}" "{output.bvec}"
+        cp "{input.bval}" "{output.bval}"
+        """
+
+
 rule resample_dwi_to_t1w:
     input:
         **(
@@ -370,13 +443,14 @@ rule resample_dwi_to_t1w:
         dwi=bids(
             root=root,
             suffix="dwi.nii.gz",
-            desc="eddy",
+            desc=get_native_dwi_desc(),
             datatype="dwi",
             **subj_wildcards
         ),
         xfm_itk=rules.convert_xfm_ras2itk.output.xfm_itk,
     params:
-        interpolation="Linear",
+        # Cubic B-spline preserves signal contrast for CSD/FOD better than linear.
+        interpolation="BSpline[3]",
     output:
         dwi=bids(
             root=root,
