@@ -489,7 +489,20 @@ rule eddy_quad:
     group:
         "subj"
     shell:
-        "rmdir {output.out_dir} && "
-        "eddy_quad {params.eddy_prefix} -idx {input.eddy_index_txt} "
-        "-par {input.phenc_concat} -m {input.brainmask} -b {input.bvals} "
-        "-g {input.bvecs} -o {output.out_dir} {params.slspec_opt} -v"
+        # Non-fatal: FSL 6.0.4 eddy_quad segfaults on some subjects, and since
+        # nothing downstream consumes this QC leaf, a crash writes a placeholder
+        # qc.pdf instead of failing the batch (grep logs for "eddy_quad FAILED").
+        r"""
+        rm -rf {output.out_dir}
+        if eddy_quad {params.eddy_prefix} -idx {input.eddy_index_txt} \
+            -par {input.phenc_concat} -m {input.brainmask} -b {input.bvals} \
+            -g {input.bvecs} -o {output.out_dir} {params.slspec_opt} -v ; then
+            echo "eddy_quad: completed for subject {wildcards.subject}"
+        else
+            rc=$?
+            echo "WARNING: eddy_quad FAILED (exit $rc, e.g. FSL segfault) for subject {wildcards.subject}." >&2
+            echo "         Preprocessing data is unaffected; only this subject's eddy QUAD report is missing." >&2
+            mkdir -p {output.out_dir}
+            printf 'eddy_quad FAILED (exit %s) for subject %s -- no QUAD report generated (FSL eddy_quad segfaults on some data).\n' "$rc" "{wildcards.subject}" > {output.eddy_qc_pdf}
+        fi
+        """
