@@ -294,9 +294,14 @@ if config["use_eddy_gpu"]:
             slspec_opt=get_eddy_slspec_opt,
         output:
             #eddy creates many files, so write them to a eddy subfolder instead
-            out_folder=directory(
+            # temp(): drop the ~26G eddy dir once eddy_quad and cp_eddy_outputs
+            # are done with it.
+            out_folder=temp(directory(
                 bids(root=work, suffix="eddy", datatype="dwi", **subj_wildcards)
-            ),
+            )),
+            # Do NOT temp() these individually: that deletes them before eddy_quad
+            # runs, leaving a dir it rejects as invalid; the folder's temp() cleans
+            # them up anyway.
             dwi=os.path.join(
                 bids(root=work, suffix="eddy", datatype="dwi", **subj_wildcards),
                 "dwi.nii.gz",
@@ -365,9 +370,14 @@ else:
             slspec_opt=get_eddy_slspec_opt,
         output:
             #eddy creates many files, so write them to a eddy subfolder instead
-            out_folder=directory(
+            # temp(): drop the ~26G eddy dir once eddy_quad and cp_eddy_outputs
+            # are done with it.
+            out_folder=temp(directory(
                 bids(root=work, suffix="eddy", datatype="dwi", **subj_wildcards)
-            ),
+            )),
+            # Do NOT temp() these individually: that deletes them before eddy_quad
+            # runs, leaving a dir it rejects as invalid; the folder's temp() cleans
+            # them up anyway.
             dwi=os.path.join(
                 bids(root=work, suffix="eddy", datatype="dwi", **subj_wildcards),
                 "dwi.nii.gz",
@@ -418,14 +428,16 @@ rule cp_eddy_outputs:
         ),
         mask=get_b0_mask(),
     output:
-        multiext(
+        # temp(): intermediate to dwibiascorrect_native (~9G/batch); the native
+        # product kept for analysis is desc-biascorr. The mask below is not temp.
+        temp(multiext(
             bids(
                 root=root, suffix="dwi", desc="eddy", datatype="dwi", **subj_wildcards
             ),
             ".nii.gz",
             ".bvec",
             ".bval",
-        ),
+        )),
         bids(
             root=root,
             suffix="mask.nii.gz",

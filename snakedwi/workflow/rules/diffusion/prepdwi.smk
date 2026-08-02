@@ -34,7 +34,8 @@ rule dwidenoise:
             ".json",
         ),
     output:
-        multiext(
+        # temp(): work/ intermediate, dropped once mrdegibbs consumes it.
+        temp(multiext(
             bids(
                 root=work,
                 suffix="dwi",
@@ -46,7 +47,7 @@ rule dwidenoise:
             ".bvec",
             ".bval",
             ".json",
-        ),
+        )),
     container:
         config["singularity"]["mrtrix"]
     log:
@@ -80,7 +81,8 @@ rule mrdegibbs:
     input:
         get_degibbs_inputs,
     output:
-        multiext(
+        # temp(): work/ intermediate, dropped once eddy/topup/concat are done.
+        temp(multiext(
             bids(
                 root=work,
                 suffix="dwi",
@@ -92,7 +94,7 @@ rule mrdegibbs:
             ".bvec",
             ".bval",
             ".json",
-        ),
+        )),
     container:
         config["singularity"]["mrtrix"]
     log:
