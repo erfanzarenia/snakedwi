@@ -12,6 +12,12 @@ snakedwi/results/
 snakedwi/work/
 test_out/
 
+# Site-local resources (not distributed with the pipeline)
+snakedwi/resources/apptainer/
+*.simg
+*.sif
+snakedwi/resources/*.grad
+
 # Misc files
 .*.swp
 report.html
